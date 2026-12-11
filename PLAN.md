@@ -6,7 +6,7 @@
 | H1 | Keep-alive + chunked | done | Response::keep_alive(bool) (default close); chunked request bodies parsed incrementally with trailer support, body cap across chunks, and both-framings rejection (smuggling defense) |
 | H2 | Path params (`/items/{id}`) + extractors | todo | axum-adjacent ergonomics without tower |
 | H3 | Body streaming (no full-body buffering) | todo | interacts with executor IO |
-| H4 | HTTP/2 lane (separate crate `http2-kit`) | todo | h2 is a security-critical state machine; separate scope |
+| H4 | HTTP/2 | decided | ADR-0001: adopt the `h2` crate over our Connection when a consumer needs it; never hand-roll the state machine |
 | H5 | Consumer: uring-http-kit + exec-driver listener example | todo | blocked on executor-kit S1 (accept) |
 | H6 | Publish gates | todo | after a consumer pins it |
 
