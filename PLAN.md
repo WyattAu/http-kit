@@ -7,7 +7,7 @@
 | H2 | Path params (`/items/{id}`) + extractors | todo | axum-adjacent ergonomics without tower |
 | H3 | Body streaming (no full-body buffering) | todo | interacts with executor IO |
 | H4 | HTTP/2 | decided | ADR-0001: adopt the `h2` crate over our Connection when a consumer needs it; never hand-roll the state machine |
-| H5 | Consumer: uring-http-kit + exec-driver listener example | todo | blocked on executor-kit S1 (accept) |
+| H5 | Consumer wiring | done | examples/server.rs + tests/server.rs run HTTP over exec-driver's io_uring listener (dogfoods published exec-core/exec-driver 0.1.0): GET with path param and POST body roundtrip, end to end |
 | H6 | Publish gates | todo | after a consumer pins it |
 
 ## Resume block

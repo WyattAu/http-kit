@@ -45,6 +45,15 @@ Compiles and is fully usable on `wasm32-unknown-unknown`: zero
 dependencies, no IO, no threads. Verified 2026-12-11 (see
 executor-kit/docs/wasm.md for the estate-wide matrix).
 
+## Running for real
+
+`examples/server.rs` serves HTTP on executor-kit's io_uring driver
+(published `exec-core`/`exec-driver` 0.1.0):
+
+```sh
+cargo run --example server   # then: curl http://127.0.0.1:8080/hello/wyatt
+```
+
 ## Status
 
 v0.1.0: protocol core complete for HTTP/1.1 request/response and routing.

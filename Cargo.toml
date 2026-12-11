@@ -11,6 +11,11 @@ categories = ["network-programming", "web-programming"]
 
 [dependencies]
 
+[dev-dependencies]
+# The estate runtime lane, from crates.io (published 2026-12-11).
+exec-core = "0.1"
+exec-driver = "0.1"
+
 [lints.rust]
 unsafe_code = "forbid"
 missing_docs = "deny"
