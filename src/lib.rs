@@ -25,10 +25,12 @@
 #![forbid(unsafe_code)]
 #![deny(missing_docs)]
 
+pub mod body;
 pub mod request;
 pub mod response;
 pub mod router;
 
-pub use request::{parse, Limits, ParseError, Request};
+pub use body::{BodyDecoder, BodyKind};
+pub use request::{parse, parse_head, Head, Limits, ParseError, Request};
 pub use response::{Response, Status};
 pub use router::Router;

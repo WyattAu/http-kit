@@ -6,6 +6,8 @@
 //! ```
 
 use std::collections::BTreeMap;
+
+use crate::body::{BodyDecoder, BodyKind};
 use std::fmt;
 
 /// Why a request could not be parsed.
@@ -88,6 +90,39 @@ impl Request {
 /// # Errors
 /// Malformed request line/headers, invalid content length, or limits.
 pub fn parse(buf: &[u8], limits: Limits) -> Result<Option<(Request, usize)>, ParseError> {
+    let Some(head) = parse_head(buf, limits)? else {
+        return Ok(None);
+    };
+    let mut decoder = BodyDecoder::new(head.body, limits.max_body);
+    let mut body = Vec::new();
+    decoder.feed(buf.get(head.head_len..).unwrap_or_default(), &mut body)?;
+    if !decoder.is_complete() {
+        return Ok(None);
+    }
+    let mut request = head.request;
+    request.body = body;
+    Ok(Some((request, head.head_len + decoder.consumed())))
+}
+
+/// A parsed request head: the request line + headers, the body framing, and
+/// where the body starts. Use [`BodyDecoder`] to stream the body.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Head {
+    /// Request line + headers (body empty).
+    pub request: Request,
+    /// How the body is delimited.
+    pub body: BodyKind,
+    /// Length of the head (through the final CRLFCRLF).
+    pub head_len: usize,
+}
+
+/// Parses just the head of a request.
+///
+/// Returns `Ok(None)` when `buf` does not yet contain the full head.
+///
+/// # Errors
+/// Malformed request line/headers, invalid content length, or limits.
+pub fn parse_head(buf: &[u8], limits: Limits) -> Result<Option<Head>, ParseError> {
     let Some(head_end) = find_head_end(buf) else {
         if buf.len() > limits.max_head {
             return Err(ParseError::TooLarge);
@@ -131,103 +166,36 @@ pub fn parse(buf: &[u8], limits: Limits) -> Result<Option<(Request, usize)>, Par
         // Request smuggling defense: both framings in one message.
         return Err(ParseError::Malformed);
     }
-    let body_start = head_end + 4; // past \r\n\r\n
-    let (body, total) = if chunked {
-        match parse_chunked(buf.get(body_start..).unwrap_or_default(), limits.max_body)? {
-            Some((body, consumed)) => (body, body_start + consumed),
-            None => return Ok(None),
-        }
+    let body = if chunked {
+        BodyKind::Chunked
     } else {
-        let content_length = match headers.get("content-length") {
-            Some(v) => v
-                .parse::<usize>()
-                .map_err(|_| ParseError::BadContentLength)?,
-            None => 0,
-        };
-        if content_length > limits.max_body {
-            return Err(ParseError::TooLarge);
+        match headers.get("content-length") {
+            Some(v) => {
+                let n = v
+                    .parse::<usize>()
+                    .map_err(|_| ParseError::BadContentLength)?;
+                if n > limits.max_body {
+                    return Err(ParseError::TooLarge);
+                }
+                BodyKind::ContentLength(n)
+            }
+            None => BodyKind::None,
         }
-        let total = body_start
-            .checked_add(content_length)
-            .ok_or(ParseError::BadContentLength)?;
-        if buf.len() < total {
-            return Ok(None);
-        }
-        (
-            buf.get(body_start..total).unwrap_or_default().to_vec(),
-            total,
-        )
     };
-    Ok(Some((
-        Request {
+    Ok(Some(Head {
+        request: Request {
             method: method.to_string(),
             path: path.to_string(),
             query: query.to_string(),
             target: target.to_string(),
             headers,
-            body,
+            body: Vec::new(),
         },
-        total,
-    )))
+        body,
+        head_len: head_end + 4,
+    }))
 }
 
 fn find_head_end(buf: &[u8]) -> Option<usize> {
     buf.windows(4).position(|w| w == b"\r\n\r\n")
-}
-
-/// Parses a chunked body starting after the head. `Some((body, consumed))`
-/// when the terminating chunk + trailers arrived, `None` when more bytes
-/// are needed.
-fn parse_chunked(buf: &[u8], max_body: usize) -> Result<Option<(Vec<u8>, usize)>, ParseError> {
-    let mut pos = 0usize;
-    let mut body = Vec::new();
-    loop {
-        let Some((line, next)) = read_line(buf, pos)? else {
-            return Ok(None);
-        };
-        let size_text = line.split(';').next().unwrap_or_default().trim();
-        let size = usize::from_str_radix(size_text, 16).map_err(|_| ParseError::Malformed)?;
-        pos = next;
-        if size == 0 {
-            // Trailer section: lines until an empty one.
-            loop {
-                let Some((trailer, next)) = read_line(buf, pos)? else {
-                    return Ok(None);
-                };
-                pos = next;
-                if trailer.is_empty() {
-                    return Ok(Some((body, pos)));
-                }
-            }
-        }
-        if body.len().saturating_add(size) > max_body {
-            return Err(ParseError::TooLarge);
-        }
-        let data_end = pos.checked_add(size).ok_or(ParseError::Malformed)?;
-        let Some(data) = buf.get(pos..data_end) else {
-            return Ok(None);
-        };
-        body.extend_from_slice(data);
-        pos = data_end;
-        // Chunk data is followed by CRLF.
-        match buf.get(pos..pos + 2) {
-            Some(b"\r\n") => pos += 2,
-            Some(_) => return Err(ParseError::Malformed),
-            None => return Ok(None),
-        }
-    }
-}
-
-/// Reads one CRLF-terminated line at `pos`: `Ok(None)` when incomplete.
-fn read_line(buf: &[u8], pos: usize) -> Result<Option<(String, usize)>, ParseError> {
-    let Some(rest) = buf.get(pos..) else {
-        return Ok(None);
-    };
-    let Some(end) = rest.windows(2).position(|w| w == b"\r\n") else {
-        return Ok(None);
-    };
-    let line = std::str::from_utf8(rest.get(..end).unwrap_or_default())
-        .map_err(|_| ParseError::InvalidHeader)?
-        .to_string();
-    Ok(Some((line, pos + end + 2)))
 }

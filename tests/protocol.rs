@@ -261,3 +261,65 @@ fn router_captures_path_params() {
     };
     assert_eq!(router.dispatch(&req_missing).status, Status::NotFound);
 }
+
+#[test]
+fn body_decoder_streams_content_length() {
+    use http_kit::body::BodyKind;
+    use http_kit::BodyDecoder;
+    let mut dec = BodyDecoder::new(BodyKind::ContentLength(5), 8);
+    let mut out = Vec::new();
+    assert_eq!(dec.feed(b"hel", &mut out).expect("feed"), 3);
+    assert!(!dec.is_complete());
+    assert_eq!(dec.feed(b"lo world", &mut out).expect("feed"), 2);
+    assert!(dec.is_complete());
+    assert_eq!(out, b"hello");
+    assert_eq!(dec.consumed(), 5);
+    assert_eq!(dec.total(), 5);
+}
+
+#[test]
+fn body_decoder_streams_chunked_across_feeds() {
+    use http_kit::body::BodyKind;
+    use http_kit::BodyDecoder;
+    let mut dec = BodyDecoder::new(BodyKind::Chunked, 1024);
+    let mut out = Vec::new();
+    for part in [&b"5\r\nhel"[..], b"lo\r\n", b"0\r\n", b"\r\n"] {
+        dec.feed(part, &mut out).expect("feed");
+    }
+    assert!(dec.is_complete());
+    assert_eq!(out, b"hello");
+}
+
+#[test]
+fn body_decoder_enforces_cap_across_feeds() {
+    use http_kit::body::BodyKind;
+    use http_kit::BodyDecoder;
+    let mut dec = BodyDecoder::new(BodyKind::Chunked, 4);
+    let mut out = Vec::new();
+    assert_eq!(
+        dec.feed(b"5\r\nhello\r\n", &mut out),
+        Err(ParseError::TooLarge)
+    );
+}
+
+#[test]
+fn parse_head_separates_body() {
+    use http_kit::{parse_head, BodyKind};
+    let raw = b"POST /x HTTP/1.1\r\ntransfer-encoding: chunked\r\n\r\n5\r\nhello\r\n0\r\n\r\n";
+    let head = parse_head(raw, limits()).expect("ok").expect("head");
+    assert_eq!(head.body, BodyKind::Chunked);
+    let head_end = raw
+        .windows(4)
+        .position(|w| w == b"\r\n\r\n")
+        .expect("head terminator")
+        + 4;
+    assert_eq!(head.head_len, head_end);
+    assert!(head.request.body.is_empty());
+    assert_eq!(head.request.path, "/x");
+
+    // Partial head: no complete header block yet.
+    assert_eq!(
+        parse_head(b"POST /x HTTP/1.1\r\nHost: t\r\n", limits()),
+        Ok(None)
+    );
+}
