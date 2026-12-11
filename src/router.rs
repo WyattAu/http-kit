@@ -1,12 +1,17 @@
-//! Runtime-agnostic router: method + exact path dispatch with 404/405
-//! distinction. Handlers are plain `Fn(&Request) -> Response` — no
-//! executor, no IO, so the router composes with any runtime (exec-core,
+//! Runtime-agnostic router: method + path-pattern dispatch with 404/405
+//! distinction. Handlers are plain `Fn(&Request, &PathParams) -> Response`:
+//! no executor, no IO, so the router composes with any runtime (exec-core,
 //! tokio, or a blocking test harness).
 
-use crate::request::Request;
-use crate::response::{method_not_allowed, not_found, Response, Status};
+use std::collections::BTreeMap;
 
-type Handler = Box<dyn Fn(&Request) -> Response + Send + Sync>;
+use crate::request::Request;
+use crate::response::{method_not_allowed, not_found, Response};
+
+/// Captured path parameters (`/items/{id}` -> `id`).
+pub type PathParams = BTreeMap<String, String>;
+
+type Handler = Box<dyn Fn(&Request, &PathParams) -> Response + Send + Sync>;
 
 struct Route {
     method: String,
@@ -35,14 +40,14 @@ impl Router {
         Self::default()
     }
 
-    /// Registers `handler` for `method` + exact `path` (later
-    /// registrations of the same pair do not replace earlier ones; the
-    /// first match wins).
+    /// Registers `handler` for `method` + `path`. Path segments written
+    /// `{name}` capture into [`PathParams`]; everything else matches
+    /// exactly. First match wins.
     pub fn route(
         mut self,
         method: &str,
         path: &str,
-        handler: impl Fn(&Request) -> Response + Send + Sync + 'static,
+        handler: impl Fn(&Request, &PathParams) -> Response + Send + Sync + 'static,
     ) -> Self {
         self.routes.push(Route {
             method: method.to_ascii_uppercase(),
@@ -53,13 +58,17 @@ impl Router {
     }
 
     /// Dispatches `request`: the handler on a match, 405 when the path
-    /// exists under another method, 404 otherwise.
+    /// pattern exists under another method, 404 otherwise.
     #[must_use]
     pub fn dispatch(&self, request: &Request) -> Response {
-        let path_exists = self.routes.iter().any(|r| r.path == request.path);
+        let mut path_exists = false;
         for route in &self.routes {
-            if route.path == request.path && route.method == request.method {
-                return (route.handler)(request);
+            let Some(params) = match_path(&route.path, &request.path) else {
+                continue;
+            };
+            path_exists = true;
+            if route.method == request.method {
+                return (route.handler)(request, &params);
             }
         }
         if path_exists {
@@ -70,8 +79,25 @@ impl Router {
     }
 }
 
-/// Escape hatch for handlers registered before a router exists.
-#[must_use]
-pub fn status_response(status: Status) -> Response {
-    Response::new(status)
+/// Matches `pattern` (with `{name}` captures) against `path`.
+fn match_path(pattern: &str, path: &str) -> Option<PathParams> {
+    let mut params = PathParams::new();
+    let mut pat = pattern.split('/');
+    let mut got = path.split('/');
+    loop {
+        match (pat.next(), got.next()) {
+            (None, None) => return Some(params),
+            (Some(p), Some(g)) => {
+                if let Some(name) = p.strip_prefix('{').and_then(|p| p.strip_suffix('}')) {
+                    if g.is_empty() {
+                        return None; // `{name}` requires a non-empty segment
+                    }
+                    params.insert(name.to_string(), g.to_string());
+                } else if p != g {
+                    return None;
+                }
+            }
+            _ => return None,
+        }
+    }
 }

@@ -3,6 +3,7 @@
 
 use http_kit::request::{parse, Limits, ParseError};
 use http_kit::response::{Response, Status};
+use http_kit::router::PathParams;
 use http_kit::{Request, Router};
 
 fn limits() -> Limits {
@@ -116,10 +117,10 @@ fn response_wire_format_is_canonical() {
 #[test]
 fn router_dispatches_and_distinguishes_404_405() {
     let router = Router::new()
-        .route("GET", "/items", |_r: &Request| {
+        .route("GET", "/items", |_r: &Request, _p: &PathParams| {
             Response::text(Status::Ok, "list")
         })
-        .route("POST", "/items", |_r: &Request| {
+        .route("POST", "/items", |_r: &Request, _p: &PathParams| {
             Response::new(Status::Created)
         });
 
@@ -219,4 +220,44 @@ fn chunked_rejects_smuggling_and_oversize() {
         ),
         Err(ParseError::Malformed)
     );
+}
+
+#[test]
+fn router_captures_path_params() {
+    let router = Router::new().route(
+        "GET",
+        "/items/{id}/detail",
+        |_r: &Request, p: &PathParams| {
+            Response::text(
+                Status::Ok,
+                p.get("id").map(String::as_str).unwrap_or("missing"),
+            )
+        },
+    );
+    let req = Request {
+        method: "GET".into(),
+        path: "/items/42/detail".into(),
+        query: String::new(),
+        target: "/items/42/detail".into(),
+        headers: Default::default(),
+        body: Vec::new(),
+    };
+    let resp = router.dispatch(&req);
+    assert_eq!(resp.body, b"42");
+    assert_eq!(resp.status, Status::Ok);
+
+    // Pattern matches but method does not: 405.
+    let req_post = Request {
+        method: "POST".into(),
+        ..req.clone()
+    };
+    assert_eq!(router.dispatch(&req_post).status, Status::MethodNotAllowed);
+
+    // Segment count differs: 404 (not a path match).
+    let req_missing = Request {
+        path: "/items/42".into(),
+        target: "/items/42".into(),
+        ..req
+    };
+    assert_eq!(router.dispatch(&req_missing).status, Status::NotFound);
 }

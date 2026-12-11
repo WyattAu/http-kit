@@ -9,8 +9,13 @@
 //! ```no_run
 //! use http_kit::{Request, Response, Router, Status};
 //!
-//! let router = Router::new()
-//!     .route("GET", "/hello", |_req: &Request| Response::text(Status::Ok, "hello"));
+//! let router = Router::new().route(
+//!     "GET",
+//!     "/hello/{name}",
+//!     |_req: &Request, params: &http_kit::router::PathParams| {
+//!         Response::text(Status::Ok, format!("hello {}", params.get("name").map(String::as_str).unwrap_or("?")))
+//!     },
+//! );
 //! ```
 //!
 //! Position (ADR-0002): this is NOT an axum replacement. axum's gravity is
