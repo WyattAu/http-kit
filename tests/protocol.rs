@@ -142,3 +142,15 @@ fn router_dispatches_and_distinguishes_404_405() {
     };
     assert_eq!(router.dispatch(&missing).status, Status::NotFound);
 }
+
+#[test]
+fn keep_alive_is_explicit() {
+    let close = Response::new(Status::Ok);
+    assert!(close.to_bytes().windows(17).any(|w| w == b"connection: close"));
+    let keep = Response::new(Status::Ok).keep_alive(true);
+    assert!(
+        keep.to_bytes()
+            .windows(22)
+            .any(|w| w == b"connection: keep-alive")
+    );
+}

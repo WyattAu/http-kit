@@ -59,9 +59,9 @@ impl Status {
     }
 }
 
-/// A response ready to be written to the wire. `Connection: close` is
-/// always included: v0.1 is one-request-per-connection (keep-alive is a
-/// documented roadmap item, not a silent default).
+/// A response ready to be written to the wire. Defaults to
+/// `Connection: close`; opt into keep-alive explicitly with
+/// [`Response::keep_alive`] (the server loop must then honor it).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Response {
     /// Status line code.
@@ -70,6 +70,8 @@ pub struct Response {
     pub headers: Vec<(String, String)>,
     /// Body bytes.
     pub body: Vec<u8>,
+    /// Whether the connection may be reused after this response.
+    pub keep_alive: bool,
 }
 
 impl Response {
@@ -80,6 +82,7 @@ impl Response {
             status,
             headers: Vec::new(),
             body: Vec::new(),
+            keep_alive: false,
         }
     }
 
@@ -106,6 +109,13 @@ impl Response {
         self
     }
 
+    /// Allows the connection to be reused after this response.
+    #[must_use]
+    pub fn keep_alive(mut self, keep: bool) -> Self {
+        self.keep_alive = keep;
+        self
+    }
+
     /// Serializes to the wire form (status line, headers, body). A
     /// `Content-Length` is always emitted, overriding any caller value.
     #[must_use]
@@ -126,7 +136,11 @@ impl Response {
             out.extend_from_slice(format!("{name}: {value}\r\n").as_bytes());
         }
         out.extend_from_slice(format!("content-length: {}\r\n", self.body.len()).as_bytes());
-        out.extend_from_slice(b"connection: close\r\n\r\n");
+        out.extend_from_slice(if self.keep_alive {
+            b"connection: keep-alive\r\n\r\n".as_slice()
+        } else {
+            b"connection: close\r\n\r\n".as_slice()
+        });
         out.extend_from_slice(&self.body);
         out
     }
