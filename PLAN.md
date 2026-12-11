@@ -3,7 +3,7 @@
 | ID | Milestone | Status | Evidence |
 |---|---|---|---|
 | H0 | Protocol core: incremental parse, canonical response, router | done | v0.1.0: tests/protocol.rs covers incomplete/oversized/pipelined input, wire format, 404/405 |
-| H1 | Keep-alive | **doing** | Response::keep_alive(bool) emits `connection: keep-alive` (default stays close); server loop honoring reuse lands with a transport. Chunked transfer-encoding still todo. |
+| H1 | Keep-alive + chunked | done | Response::keep_alive(bool) (default close); chunked request bodies parsed incrementally with trailer support, body cap across chunks, and both-framings rejection (smuggling defense) |
 | H2 | Path params (`/items/{id}`) + extractors | todo | axum-adjacent ergonomics without tower |
 | H3 | Body streaming (no full-body buffering) | todo | interacts with executor IO |
 | H4 | HTTP/2 lane (separate crate `http2-kit`) | todo | h2 is a security-critical state machine; separate scope |

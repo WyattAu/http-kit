@@ -1,7 +1,7 @@
 //! Protocol-level tests: parsing byte streams (including every
 //! incomplete/oversized edge), response wire format, and routing.
 
-use http_kit::request::{Limits, ParseError, parse};
+use http_kit::request::{parse, Limits, ParseError};
 use http_kit::response::{Response, Status};
 use http_kit::{Request, Router};
 
@@ -56,7 +56,10 @@ fn pipelined_requests_consume_one_at_a_time() {
 
 #[test]
 fn rejects_malformed_head() {
-    assert_eq!(parse(b"GARBAGE\r\n\r\n", limits()), Err(ParseError::Malformed));
+    assert_eq!(
+        parse(b"GARBAGE\r\n\r\n", limits()),
+        Err(ParseError::Malformed)
+    );
     assert_eq!(
         parse(b"GET / HTTP/2.0\r\n\r\n", limits()),
         Err(ParseError::Malformed)
@@ -90,7 +93,10 @@ fn rejects_oversized_head() {
         ..Limits::default()
     };
     assert_eq!(
-        parse(b"GET /very/long/path/that/exceeds/limits HTTP/1.1\r\n", tiny),
+        parse(
+            b"GET /very/long/path/that/exceeds/limits HTTP/1.1\r\n",
+            tiny
+        ),
         Err(ParseError::TooLarge)
     );
 }
@@ -110,8 +116,12 @@ fn response_wire_format_is_canonical() {
 #[test]
 fn router_dispatches_and_distinguishes_404_405() {
     let router = Router::new()
-        .route("GET", "/items", |_r: &Request| Response::text(Status::Ok, "list"))
-        .route("POST", "/items", |_r: &Request| Response::new(Status::Created));
+        .route("GET", "/items", |_r: &Request| {
+            Response::text(Status::Ok, "list")
+        })
+        .route("POST", "/items", |_r: &Request| {
+            Response::new(Status::Created)
+        });
 
     let get = Request {
         method: "GET".into(),
@@ -146,11 +156,67 @@ fn router_dispatches_and_distinguishes_404_405() {
 #[test]
 fn keep_alive_is_explicit() {
     let close = Response::new(Status::Ok);
-    assert!(close.to_bytes().windows(17).any(|w| w == b"connection: close"));
+    assert!(close
+        .to_bytes()
+        .windows(17)
+        .any(|w| w == b"connection: close"));
     let keep = Response::new(Status::Ok).keep_alive(true);
-    assert!(
-        keep.to_bytes()
-            .windows(22)
-            .any(|w| w == b"connection: keep-alive")
+    assert!(keep
+        .to_bytes()
+        .windows(22)
+        .any(|w| w == b"connection: keep-alive"));
+}
+
+#[test]
+fn parses_chunked_body() {
+    let raw = b"POST /upload HTTP/1.1\r\ntransfer-encoding: chunked\r\n\r\n5\r\nhello\r\n6\r\n world\r\n0\r\nx-trailer: 1\r\n\r\n";
+    let (req, consumed) = parse(raw, limits()).expect("ok").expect("complete");
+    assert_eq!(consumed, raw.len());
+    assert_eq!(req.body, b"hello world");
+    assert_eq!(req.method, "POST");
+}
+
+#[test]
+fn chunked_is_incremental() {
+    let raw = b"POST / HTTP/1.1\r\ntransfer-encoding: chunked\r\n\r\n5\r\nhello\r\n0\r\n\r\n";
+    for cut in [20, 40, 60, raw.len() - 1] {
+        assert_eq!(
+            parse(raw.get(..cut).expect("cut"), limits()),
+            Ok(None),
+            "cut at {cut}"
+        );
+    }
+    assert!(parse(raw, limits()).expect("ok").is_some());
+}
+
+#[test]
+fn chunked_rejects_smuggling_and_oversize() {
+    // Both framings in one message: rejected (request smuggling).
+    assert_eq!(
+        parse(
+            b"POST / HTTP/1.1\r\ncontent-length: 5\r\ntransfer-encoding: chunked\r\n\r\n0\r\n\r\n",
+            limits()
+        ),
+        Err(ParseError::Malformed)
+    );
+    // Body cap enforced across chunks.
+    let small = Limits {
+        max_body: 8,
+        ..Limits::default()
+    };
+    assert_eq!(
+        parse(
+            b"POST / HTTP/1.1\r\ntransfer-encoding: chunked\r\n\r\n5\r\nhello\r\n5\r\nworld\r\n0\r\n\r\n",
+            small
+        ),
+        Err(ParseError::TooLarge)
+    );
+    // Bad hex size.
+    assert_eq!(
+        parse(
+            b"POST / HTTP/1.1\r\ntransfer-encoding: chunked\r\n\r\nzz\r\n",
+            limits()
+        ),
+        Err(ParseError::Malformed)
     );
 }

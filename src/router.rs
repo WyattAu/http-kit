@@ -4,7 +4,7 @@
 //! tokio, or a blocking test harness).
 
 use crate::request::Request;
-use crate::response::{Response, Status, method_not_allowed, not_found};
+use crate::response::{method_not_allowed, not_found, Response, Status};
 
 type Handler = Box<dyn Fn(&Request) -> Response + Send + Sync>;
 

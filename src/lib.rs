@@ -24,6 +24,6 @@ pub mod request;
 pub mod response;
 pub mod router;
 
-pub use request::{Limits, ParseError, Request, parse};
+pub use request::{parse, Limits, ParseError, Request};
 pub use response::{Response, Status};
 pub use router::Router;

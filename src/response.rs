@@ -122,7 +122,12 @@ impl Response {
     pub fn to_bytes(&self) -> Vec<u8> {
         let mut out = Vec::with_capacity(64 + self.body.len());
         out.extend_from_slice(
-            format!("HTTP/1.1 {} {}\r\n", self.status.code(), self.status.reason()).as_bytes(),
+            format!(
+                "HTTP/1.1 {} {}\r\n",
+                self.status.code(),
+                self.status.reason()
+            )
+            .as_bytes(),
         );
         let mut seen: BTreeMap<String, ()> = BTreeMap::new();
         for (name, value) in &self.headers {
