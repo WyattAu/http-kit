@@ -39,6 +39,12 @@ let resp = router.dispatch(&req);
 assert_eq!(resp.status, Status::Ok);
 ```
 
+## wasm
+
+Compiles and is fully usable on `wasm32-unknown-unknown`: zero
+dependencies, no IO, no threads. Verified 2026-12-11 (see
+executor-kit/docs/wasm.md for the estate-wide matrix).
+
 ## Status
 
 v0.1.0: protocol core complete for HTTP/1.1 request/response and routing.
