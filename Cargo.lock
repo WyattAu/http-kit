@@ -15,6 +15,14 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "4e7648175b45a9a48536d676f68d918270699102aa8dab5496df06904c914600"
 
 [[package]]
+name = "estate-http-kit"
+version = "0.1.0"
+dependencies = [
+ "exec-core",
+ "exec-driver",
+]
+
+[[package]]
 name = "exec-core"
 version = "0.1.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -35,14 +43,6 @@ name = "hash-fast"
 version = "0.1.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "ec5ca97a9a7fe833d34aedfb0b114dafa0ac5adf13185359e59c8e3fffd7cd3b"
-
-[[package]]
-name = "http-kit"
-version = "0.1.0"
-dependencies = [
- "exec-core",
- "exec-driver",
-]
 
 [[package]]
 name = "io-uring"

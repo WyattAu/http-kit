@@ -1,4 +1,4 @@
-//! # http-kit
+//! # estate-http-kit
 //!
 //! The estate HTTP protocol core: incremental HTTP/1.1 request parsing,
 //! response serialization, and a runtime-agnostic router. No IO, no
@@ -19,7 +19,7 @@
 //! ```
 //!
 //! Position (ADR-0002): this is NOT an axum replacement. axum's gravity is
-//! the tower/hyper ecosystem; http-kit is the estate's own protocol layer
+//! the tower/hyper ecosystem; estate-http-kit is the estate's own protocol layer
 //! for services that already run on estate transports.
 
 #![forbid(unsafe_code)]
