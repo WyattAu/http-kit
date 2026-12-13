@@ -24,3 +24,21 @@ jobs:
       wasm: true
       miri: false
     secrets: inherit
+
+  wasm-runtime:
+    name: wasm runtime (Node)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
+      - uses: Swatinem/rust-cache@v2
+      - name: wasm tests (protocol core + fetch adapter)
+        env:
+          CARGO_TARGET_WASM32_UNKNOWN_UNKNOWN_RUNNER: wasm-bindgen-test-runner
+        run: |
+          cargo install wasm-bindgen-cli --version 0.2.130 --locked
+          cargo test --target wasm32-unknown-unknown --features fetch \
+            --test fetch --test wasm
