@@ -9,10 +9,32 @@ repository = "https://github.com/WyattAu/http-kit"
 keywords = ["http", "server", "router", "no-std-candidate"]
 categories = ["network-programming", "web-programming"]
 
+[features]
+default = []
+# HTTP client over the platform fetch API (browser / Node). wasm only.
+fetch = ["dep:web-sys", "dep:wasm-bindgen", "dep:wasm-bindgen-futures", "dep:js-sys"]
+
+# The crates.io package name changed (collision), the library name did
+# not: every consumer and test imports `http_kit`.
+[lib]
+name = "http_kit"
+
 [dependencies]
 
+[target.'cfg(target_family = "wasm")'.dependencies]
+web-sys = { version = "0.3", optional = true, features = ["Request", "RequestInit", "Headers", "Response", "ResponseInit"] }
+wasm-bindgen = { version = "0.2", optional = true }
+wasm-bindgen-futures = { version = "0.4", optional = true }
+js-sys = { version = "0.3", optional = true }
+
+[target.'cfg(target_family = "wasm")'.dev-dependencies]
+wasm-bindgen-test = "=0.3.80"
+
 [dev-dependencies]
-# The estate runtime lane, from crates.io (published 2026-12-11).
+
+# The estate runtime lane (native server tests only: wasm pulls the
+# published pre-wasm-split 0.1 driver otherwise).
+[target.'cfg(not(target_family = "wasm"))'.dev-dependencies]
 exec-core = "0.1"
 exec-driver = "0.1"
 

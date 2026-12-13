@@ -26,6 +26,8 @@
 #![deny(missing_docs)]
 
 pub mod body;
+#[cfg(all(feature = "fetch", target_family = "wasm"))]
+pub mod fetch;
 pub mod request;
 pub mod response;
 pub mod router;
