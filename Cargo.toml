@@ -47,3 +47,6 @@ unwrap_used = "deny"
 panic = "deny"
 indexing_slicing = "deny"
 expect_used = "allow"
+
+[profile.test]
+overflow-checks = true
